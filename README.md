@@ -97,32 +97,59 @@ SPENDWISE/
         ├── models/                   # Mongoose schemas (User, etc.)
         ├── routes/                   # Express routers
         ├── middleware/               # Auth middleware
-        └── config/                  # Stripe config, DB connection
+        ├── config/                   # Stripe config, DB connection
+        └── .env.example              # Template for your own .env — see setup below
 ```
 
 ---
 
-## 🚀 Getting Started
+## ✅ What You Need Before You Start
 
-### Prerequisites
-- Node.js (LTS)
-- npm or yarn
-- MongoDB instance (local or Atlas)
-- Expo Go app on your phone (for testing) or Android Studio / Xcode for emulators
-- A Stripe account (test mode is fine) for Pro subscription features
+| Requirement | Why | Where to get it |
+|---|---|---|
+| **Node.js** (LTS, v18+) | Runs both frontend and backend | [nodejs.org](https://nodejs.org) |
+| **npm** (comes with Node) | Installs dependencies | included with Node.js |
+| **Git** | To clone this repo | [git-scm.com](https://git-scm.com) |
+| **Expo Go app** (on your phone) | Run the frontend without needing Xcode/Android Studio | App Store / Google Play |
+| **MongoDB Atlas account** (free tier) | Your own database — this project does **not** ship with one | [mongodb.com/cloud/atlas](https://www.mongodb.com/cloud/atlas) |
+| **Stripe account** (free, test mode) | Only needed to test the Pro/payment features | [stripe.com](https://stripe.com) |
+| *(Optional)* Android Studio / Xcode | Only if you'd rather use an emulator than a physical phone | — |
 
-### Backend Setup
+> 💡 You do **not** need the original developer's database, secrets, or Stripe account. Everyone who runs this project sets up their own — that's the whole point of the `.env` file being kept out of the repo (see below).
+
+---
+
+## 🚀 Setup Guide
+
+### 1. Clone the repo
+
+```bash
+git clone https://github.com/HAMZA511266/EXPENSETRACKERAPP2.git
+cd EXPENSETRACKERAPP2
+```
+
+### 2. Backend setup
 
 ```bash
 cd ExpenseTrackerApp2-BACKEND/backend
 npm install
 ```
 
-Create a `.env` file in the backend root:
+**Create your own `.env` file from the provided template** — this repo intentionally does **not** include a real `.env` (it holds secrets that must never be shared or committed). Instead, it ships `.env.example`, which lists every variable name you need with no real values filled in:
+
+```bash
+# Windows
+copy .env.example .env
+
+# macOS / Linux
+cp .env.example .env
+```
+
+Now open the new `.env` and fill in your **own** values:
 
 ```env
 PORT=5000
-MONGO_URI=your_mongodb_connection_string
+MONGODB_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret
 
 STRIPE_SECRET_KEY=sk_test_...
@@ -132,42 +159,63 @@ STRIPE_PRICE_ID_YEARLY=price_...
 BACKEND_PUBLIC_URL=http://localhost:5000
 ```
 
-Run the server:
+How to get each value:
+- **`MONGODB_URI`** — create a free cluster at [MongoDB Atlas](https://www.mongodb.com/cloud/atlas), create a database user, allow your IP (or `0.0.0.0/0` for dev), then copy the connection string from **Connect → Drivers**. Add your database name before the `?`, e.g. `.../spendwise?retryWrites=true...`.
+- **`JWT_SECRET`** — any long random string. Generate one with:
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  ```
+- **`STRIPE_*` keys** — from your [Stripe Dashboard](https://dashboard.stripe.com/test/apikeys) (test mode). Create two recurring Prices (monthly + yearly) under Products, and use the Stripe CLI locally to get a webhook secret (see below).
+- **`PORT`** / **`BACKEND_PUBLIC_URL`** — safe to leave as shown above unless port `5000` is already in use on your machine.
+
+⚠️ **Never commit your real `.env` file.** Make sure `.gitignore` includes `.env` before you push anything.
+
+Start the backend:
 
 ```bash
-npm start
+npm run dev
 ```
 
-### Frontend Setup
+You should see:
+```
+🚀 Server running on http://localhost:5000
+```
+
+### 3. Frontend setup
 
 ```bash
 cd ExpenseTrackerApp2-FRONTEND
 npm install
 ```
 
-Update `api/api.js` with your backend's address:
+Open `api/api.js` and set `BASE_URL` to match **your own machine's** address:
 
 ```js
-// Physical device (Expo Go) → your PC's LAN IP
+// Physical device via Expo Go → your PC's LAN IP (same Wi-Fi as your phone)
 const BASE_URL = 'http://192.168.x.x:5000/api';
 
-// Android emulator → 'http://10.0.2.2:5000/api'
-// iOS Simulator (macOS)   → 'http://localhost:5000/api'
+// Android Studio emulator → 
+const BASE_URL = 'http://10.0.2.2:5000/api';
+
+// iOS Simulator (macOS only) → 
+const BASE_URL = 'http://localhost:5000/api';
 ```
 
-Run the app:
+> Find your LAN IP with `ipconfig` (Windows) or `ifconfig`/`ip a` (macOS/Linux) — it's usually the same IP shown by Metro when you run `expo start` (e.g. `exp://192.168.1.15:8081`).
+
+Start the app:
 
 ```bash
 npx expo start
 ```
 
-Scan the QR code with Expo Go, or press `a` / `i` to launch on an emulator.
+Scan the QR code with the **Expo Go** app on your phone, or press `a` / `i` in the terminal to launch on an emulator.
 
 ---
 
 ## 💳 Testing Stripe Payments
 
-Use Stripe's test card numbers in Checkout:
+Use Stripe's test card numbers on the Checkout page:
 
 | Card Number | Result |
 |---|---|
@@ -175,13 +223,23 @@ Use Stripe's test card numbers in Checkout:
 | `4000 0000 0000 0002` | ❌ Declined |
 | `4000 0000 0000 9995` | ❌ Insufficient funds |
 
-Use any future expiry date, any 3-digit CVC, and any ZIP.
+Use any future expiry date, any 3-digit CVC, and any ZIP code.
 
-To receive webhook events locally, use the [Stripe CLI](https://stripe.com/docs/stripe-cli):
+To receive webhook events locally, run the [Stripe CLI](https://stripe.com/docs/stripe-cli):
 
 ```bash
 stripe listen --forward-to localhost:5000/api/payments/webhook
 ```
+
+This prints a webhook signing secret (`whsec_...`) — put that in your `.env` as `STRIPE_WEBHOOK_SECRET`.
+
+---
+
+## 🔒 Security Notes
+
+- `.env` files are **git-ignored** on purpose — they contain real database credentials, auth secrets, and Stripe keys
+- Only `.env.example` (a template with no real values) is committed, so anyone cloning the repo knows exactly what variables they need to fill in themselves
+- Never share your `.env` contents in chat, screenshots, or commits — if a secret is ever exposed, rotate it immediately (regenerate the MongoDB user password, JWT secret, and Stripe keys)
 
 ---
 
