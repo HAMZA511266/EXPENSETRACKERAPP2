@@ -61,6 +61,83 @@ A full-stack personal finance app built with **React Native (Expo)** and a **Nod
 
 ---
 
+---
+
+## 6. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Mobile Frontend | React Native (Expo) |
+| Backend | Node.js, Express.js |
+| Database | MongoDB |
+| Authentication | JWT (JSON Web Token) |
+| Charts & Analytics | React Native Chart Libraries |
+| API Testing | Postman |
+| Payments | Stripe (Checkout Sessions + Webhooks) |
+
+---
+
+## 📡 API Endpoints
+
+All routes are prefixed with `/api` (e.g. `http://localhost:5000/api/auth/login`). Routes marked 🔒 require a `Authorization: Bearer <token>` header — the app handles this automatically once you're logged in.
+
+### Auth
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/auth/register` | Create a new account → returns `{user, token}` |
+| POST | `/auth/login` | Log in with email/password → returns `{user, token}` |
+| GET 🔒 | `/auth/me` | Get the logged-in user (includes currency, budgets, points, badges, streak) |
+| POST | `/auth/forgot-password` | Request a password reset code |
+| POST | `/auth/reset-password` | Reset password using the emailed code |
+| POST | `/auth/mock-social` | Mock "Continue with Google/Apple" sign-in (demo only, email-only, no password check) |
+
+### Expenses 🔒
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/expenses` | List all expenses/income for the logged-in user |
+| POST | `/expenses` | Add a new expense or income entry |
+| PUT | `/expenses/:id` | Update an existing entry |
+| DELETE | `/expenses/:id` | Delete an entry |
+
+### Goals 🔒
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/goals` | List all savings goals |
+| POST | `/goals` | Create a new goal |
+| PUT | `/goals/:id` | Update a goal |
+| DELETE | `/goals/:id` | Delete a goal |
+| PATCH | `/goals/:id/contribute` | Transfer funds into a goal's saved amount |
+
+### Subscriptions 🔒
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/subscriptions` | List all tracked subscriptions |
+| POST | `/subscriptions` | Add a subscription (from the catalog or custom) |
+| PUT | `/subscriptions/:id` | Update a subscription |
+| DELETE | `/subscriptions/:id` | Remove a subscription |
+| PATCH | `/subscriptions/:id/pay` | Mark a subscription as paid — rolls the due date forward and logs an expense |
+
+### Users / Profile 🔒
+| Method | Endpoint | Description |
+|---|---|---|
+| PUT | `/users/profile` | Update profile fields (name, email, points, badges, streak, etc.) |
+| PUT | `/users/currency` | Change display currency |
+| PUT | `/users/budgets` | Update monthly/category budgets |
+| GET | `/users/summary` | Server-computed dashboard totals (spent, remaining, per-category) |
+
+### Payments (Stripe)
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `/payments/create-checkout-session` | 🔒 | Creates a Stripe Checkout Session for the `monthly`/`yearly` Pro tier, returns `{url}` |
+| GET | `/payments/status` | 🔒 | Returns the user's current `isPro` / `proTier` / `proSince` |
+| POST | `/payments/webhook` | Public — Stripe only | Receives `checkout.session.completed` and subscription update/delete events to activate/deactivate Pro |
+| GET | `/payments/success` | Public | Fallback confirmation page (used only if the app didn't send a deep-link `redirectUrl`) |
+| GET | `/payments/cancel` | Public | Fallback cancellation page (same fallback case as above) |
+
+> All API calls in the frontend go through a single service layer (`api/api.js`) — screens never call `fetch()` directly, they call context actions (`actions.addExpense(...)`, etc.), which call these endpoints.
+
+---
+
 ## 🛠 Tech Stack
 
 **Frontend**
