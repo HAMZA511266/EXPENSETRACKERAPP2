@@ -279,12 +279,8 @@ export function AppProvider({children}) {
     // ── Pro subscription (Stripe) ────────────────────────────────────────────
     // Thin wrappers only — ProUpgradeModal owns the actual browser-opening /
     // polling flow, since that's UI-flow logic, not session state.
-    // redirectUrl is the app's deep link (Linking.createURL('payment-complete')
-    // from ProUpgradeModal) — passed through so the backend can set it as the
-    // Checkout Session's success_url, letting Stripe hand control back to the
-    // app instead of leaving the user on a browser page after paying.
-    async createCheckoutSession(tier, redirectUrl) {
-      return api.createCheckoutSession(tier, redirectUrl);
+    async createCheckoutSession(tier) {
+      return api.createCheckoutSession(tier);
     },
 
     async refreshProStatus() {
@@ -411,6 +407,12 @@ export function AppProvider({children}) {
     // ── Profile / currency / budgets ─────────────────────────────────────────
     async updateProfile(partial) {
       const user = await api.updateProfile(partial);
+      dispatch({type: 'SET_SESSION', user, expenses: state.expenses, goals: state.goals, subscriptions: state.subscriptions});
+      return user;
+    },
+
+    async uploadAvatar(imageUri) {
+      const user = await api.uploadAvatar(imageUri);
       dispatch({type: 'SET_SESSION', user, expenses: state.expenses, goals: state.goals, subscriptions: state.subscriptions});
       return user;
     },

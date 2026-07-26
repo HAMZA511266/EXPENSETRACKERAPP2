@@ -3,12 +3,15 @@ import React, {useState} from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
   StyleSheet, ScrollView, Modal, KeyboardAvoidingView, Platform,
+  Image, ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as ImagePicker from 'expo-image-picker';
 import Svg, {Path, Circle, Line} from 'react-native-svg';
 import ScreenWrapper from '../utils/ScreenWrapper';
 import {useApp} from '../context/AppContext';
 import {useTheme} from '../utils/theme';
+import {BASE_ORIGIN} from '../api/api';
 
 // ─── Rounded alert modal — same pattern used throughout the app (see ProfileScreen.js) ──
 function RoundedAlert({visible, icon, title, message, buttons, isDark}) {
@@ -187,6 +190,7 @@ export default function EditProfileScreen({navigation, route}) {
   const [location, setLocation] = useState(state.user?.location || '');
   const [bio,      setBio]      = useState(state.user?.bio      || '');
   const [focused,  setFocused]  = useState('');
+  const [uploading, setUploading] = useState(false);
 
   // Glass-white input styling — matches the Field/PasswordField pattern used
   // on SignUpScreen, SignInScreen, and ForgotPasswordScreen.
@@ -196,6 +200,46 @@ export default function EditProfileScreen({navigation, route}) {
   const labelCol  = isDark ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.82)';
   const textCol   = isDark ? '#F1F5F9'                : '#FFFFFF';
   const mutedCol  = isDark ? '#64748B'                : 'rgba(255,255,255,0.65)';
+
+  async function handleChangePhoto() {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      showAlert({
+        icon: '🔒',
+        title: 'Permission Needed',
+        message: 'SpendWise needs access to your photos to set a profile picture. You can allow this in your device settings.',
+        buttons: [{text: 'OK', style: 'default'}],
+      });
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7, // downscaled before upload — a profile picture doesn't need full camera resolution
+    });
+    if (result.canceled || !result.assets?.length) return;
+
+    setUploading(true);
+    try {
+      await actions.uploadAvatar(result.assets[0].uri);
+      showAlert({
+        icon: '✅',
+        title: 'Photo Updated',
+        message: 'Your profile picture has been changed.',
+        buttons: [{text: 'OK', style: 'default'}],
+      });
+    } catch (err) {
+      showAlert({
+        icon: '⚠️',
+        title: 'Upload Failed',
+        message: err.message,
+        buttons: [{text: 'OK', style: 'default'}],
+      });
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function handleSave() {
     if (!name.trim()) {
@@ -257,17 +301,29 @@ export default function EditProfileScreen({navigation, route}) {
           {/* Avatar section */}
           <View style={s.avatarSection}>
             <View style={[s.avatarWrap, {backgroundColor:T.primary}]}>
-              <Text style={[s.avatarTxt, {color:isDark?'#0a0f00':'#FFFFFF'}]}>
-                {name.slice(0,2).toUpperCase() || 'SW'}
-              </Text>
-              {/* Camera overlay */}
+              <View style={s.avatarClip}>
+                {state.user?.avatar ? (
+                  <Image
+                    source={{uri: `${BASE_ORIGIN}${state.user.avatar}?t=${Date.now()}`}}
+                    style={s.avatarImg}
+                  />
+                ) : (
+                  <Text style={[s.avatarTxt, {color:isDark?'#0a0f00':'#FFFFFF'}]}>
+                    {name.slice(0,2).toUpperCase() || 'SW'}
+                  </Text>
+                )}
+                {uploading && (
+                  <View style={s.avatarLoading}>
+                    <ActivityIndicator color="#FFFFFF" />
+                  </View>
+                )}
+              </View>
+              {/* Camera overlay — sibling to avatarClip, not inside it, since
+                  it deliberately sits partly outside the circle's edge and
+                  would otherwise get cropped by avatarClip's overflow:hidden */}
               <TouchableOpacity style={[s.cameraBtn, {backgroundColor:isDark?'#0F0F18':'#FBF8F4'}]}
-                onPress={() => showAlert({
-                  icon: '📷',
-                  title: 'Change Photo',
-                  message: 'Photo upload available in production version with expo-image-picker.',
-                  buttons: [{text: 'OK', style: 'default'}],
-                })}
+                onPress={handleChangePhoto}
+                disabled={uploading}
                 activeOpacity={0.85}>
                 <CameraIcon color={isDark?'#A3E635':'#6366F1'} size={18} />
               </TouchableOpacity>
@@ -403,6 +459,9 @@ const s = StyleSheet.create({
   title:       {fontSize:18,fontWeight:'800',letterSpacing:-0.3},
   avatarSection:{alignItems:'center',paddingVertical:20},
   avatarWrap:  {width:88,height:88,borderRadius:44,alignItems:'center',justifyContent:'center',marginBottom:10,position:'relative'},
+  avatarClip:  {...StyleSheet.absoluteFillObject,borderRadius:44,overflow:'hidden',alignItems:'center',justifyContent:'center'},
+  avatarImg:   {width:88,height:88,borderRadius:44},
+  avatarLoading:{...StyleSheet.absoluteFillObject,backgroundColor:'rgba(0,0,0,0.45)',alignItems:'center',justifyContent:'center',borderRadius:44},
   avatarTxt:   {fontSize:30,fontWeight:'800'},
   cameraBtn:   {position:'absolute',bottom:-2,right:-2,width:32,height:32,borderRadius:16,alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:'rgba(128,128,128,0.20)'},
   avatarHint:  {fontSize:12,fontWeight:'500'},

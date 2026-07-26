@@ -12,11 +12,18 @@
 //
 // You're testing on a physical phone via Expo Go, so use your PC's LAN IP —
 // the same one Metro printed when you ran `npx expo start`
-// (exp://192.168.1.15:8081 → the IP part is 192.168.1.15).
+// (exp://192.168.1.12:8081 → the IP part is 192.168.1.12).
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {File} from 'expo-file-system';
 
 const BASE_URL = 'http://192.168.1.12:5000/api'; // ← replace with YOUR PC's current LAN IP
+
+// BASE_URL without the trailing /api — the backend serves uploaded avatars as
+// a relative path (e.g. /uploads/avatars/<id>.jpg) via express.static, not
+// under /api, so screens displaying an avatar need this to build the full
+// image URL: `${BASE_ORIGIN}${user.avatar}`.
+export const BASE_ORIGIN = BASE_URL.replace(/\/api$/, '');
 
 const TOKEN_KEY = 'spendwise_token'; // JWT stored on-device between launches
 
@@ -46,6 +53,49 @@ async function request(path, {method = 'GET', body} = {}) {
 
   if (!res.ok) {
     throw new Error(data?.message || data?.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+// ─── Avatar upload ────────────────────────────────────────────────────────────
+// Separate from request() above on purpose: that helper always sends
+// Content-Type: application/json and JSON.stringifies the body, which is
+// wrong for a file upload. FormData needs its own Content-Type with a
+// boundary parameter — fetch/RN generate that automatically as long as we
+// don't set Content-Type ourselves, so it's deliberately omitted below.
+//
+// NOTE: this does NOT use the traditional React Native FormData file shape
+// ({uri, name, type}) — recent Expo SDK versions replace the global
+// FormData with their own WinterCG-compliant implementation, and an Expo
+// maintainer has confirmed that implementation deliberately does not
+// support that RN-specific shape (github.com/expo/expo/issues/33134) and
+// has no plans to. The fix: expo-file-system's File class already
+// implements the standard Blob interface directly, so a File instance can
+// be appended to FormData exactly like a real Blob would be — no
+// React-Native-specific shape involved, so it isn't affected by that gap.
+async function uploadAvatarRequest(imageUri) {
+  const token = await getToken();
+
+  const filename = imageUri.split('/').pop() || 'avatar.jpg';
+
+  const file = new File(imageUri);
+  const formData = new FormData();
+  formData.append('avatar', file, filename);
+
+  const res = await fetch(`${BASE_URL}/users/avatar`, {
+    method: 'POST',
+    headers: {
+      ...(token ? {Authorization: `Bearer ${token}`} : {}),
+      // No Content-Type here — see comment above.
+    },
+    body: formData,
+  });
+
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* empty body is fine */ }
+
+  if (!res.ok) {
+    throw new Error(data?.message || data?.error || `Upload failed (${res.status})`);
   }
   return data;
 }
@@ -84,12 +134,8 @@ export const api = {
   // ── Payments (Pro subscription) ──────────────────────────────────────────────
   // tier: 'monthly' | 'yearly' → {url} — a Stripe-hosted Checkout page to open
   // in an in-app browser (no native Stripe SDK, so no dev-build requirement).
-  // redirectUrl is the app's deep link (Linking.createURL('payment-complete'),
-  // built in ProUpgradeModal) — forwarded so the backend can set it as the
-  // Checkout Session's success_url instead of its own server-rendered page,
-  // letting Stripe hand control back to the app after payment.
-  createCheckoutSession: (tier, redirectUrl) =>
-    request('/payments/create-checkout-session', {method: 'POST', body: {tier, redirectUrl}}),
+  createCheckoutSession: (tier) =>
+    request('/payments/create-checkout-session', {method: 'POST', body: {tier}}),
   getProStatus: () => request('/payments/status'),
 
   // ── Expenses ────────────────────────────────────────────────────────────────
@@ -122,6 +168,10 @@ export const api = {
 
   // PUT /users/budgets → {budgets: {...}}
   updateBudgets: (budgets) => request('/users/budgets', {method: 'PUT', body: {budgets}}).then(d => d.budgets),
+
+  // POST /users/avatar (multipart) → {user} — see uploadAvatarRequest above
+  // for why this doesn't go through the shared request() helper.
+  uploadAvatar: (imageUri) => uploadAvatarRequest(imageUri).then(d => d.user),
 
   // ── Dashboard ───────────────────────────────────────────────────────────────
   // GET /users/summary → server-computed totals (income, spent, balance, per-category)
